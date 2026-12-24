@@ -81,6 +81,21 @@ class Reader(Base):
             read(self.repo, "--help")
 
 
+    def test_exclude(self):
+        for folder in ("tests", "tests2", "src/tests"):
+            (self.repo / folder).mkdir(parents=True)
+            (self.repo / folder / "x.py").write_text("X = 1\n")
+        (self.repo / "tests/data.txt").write_text("x")
+        self.write(a="X = 1\n", bad="def f(:\n")
+        source = read(self.repo, exclude=["./tests/", "bad.py"])
+        self.assertEqual(sorted(source.files), ["a.py", "src/tests/x.py", "tests2/x.py"])
+        self.assertEqual((source.unreadable, source.skipped), ([], []))
+        self.assertEqual(source.excluded, {"tests": 2, "bad.py": 1})
+        for wrong in ("test", "", ".", "/tests"):
+            with self.subTest(wrong=wrong), self.assertRaisesRegex(ReadError, "nicht gefunden"):
+                read(self.repo, exclude=["tests", wrong])
+
+
 class Mapping(Base):
     def test_missing_and_ambiguous_symbol_are_gaps(self):
         self.write(a="def f(): pass\n", b="def f(): pass\n")
@@ -196,6 +211,15 @@ class Rights(Base):
         commit(self.repo, "x")
         self.refused(rights, "geändert")
 
+    def test_exclude_does_not_hide_license_files(self):
+        self.write(a="X = 1\n")
+        rights = self.rights()
+        (self.repo / "vendor").mkdir()
+        (self.repo / "vendor/LICENSE").write_text("GPL")
+        commit(self.repo, "x")
+        with self.assertRaisesRegex(RightsError, "vendor/LICENSE"):
+            run(self.repo, [], self.out, rights=rights, exclude=["vendor"])
+
     def test_not_valid_for_other_repository(self):
         self.write(a="X = 1\n")
         rights = self.rights()
@@ -231,6 +255,19 @@ class EndToEnd(Base):
         self.assertNotIn("500 Zeichen", draft)
         self.assertNotIn("## ", (self.out / "freigegeben.md").read_text(encoding="utf-8"))
 
+    def test_draft_lists_evidence_and_prints_code_only_on_request(self):
+        self.write(a="X = 1\ndef f():\n    return 'inhalt'\n", b="Y = 1\n")
+        item = {"concept": "A", "statement": "S", "symbols": ["X", "f"]}
+
+        def draft(**options):
+            run(self.repo, [item], self.out, rights=self.rights(), exclude=["b.py"], **options)
+            return (self.out / "entwurf.md").read_text(encoding="utf-8")
+        short = draft()
+        self.assertIn("- `X` in `a.py`, Zeile 1\n- `f` in `a.py`, Zeilen 2-3\n", short)
+        self.assertNotIn("inhalt", short)
+        self.assertIn("inhalt", draft(with_code=True))
+        self.assertIn("- `b.py` (Dateien: 1)", (self.out / "luecken.md").read_text(encoding="utf-8"))
+
     def test_secret_never_reaches_any_output(self):
         secret = "ghp_" + "a" * 36
         self.write(a=f"def f():\n    return '{secret}'\n", bad=f"x = '{secret}' (:\n")
@@ -238,7 +275,7 @@ class EndToEnd(Base):
                  {"concept": "B", "statement": f"nutze {secret}", "symbols": ["f"]},
                  {"concept": secret, "statement": "S", "symbols": ["f"]},
                  {"concept": "D", "statement": "S", "symbols": [secret]}]
-        run(self.repo, items, self.out, rights=self.rights())
+        run(self.repo, items, self.out, rights=self.rights(), with_code=True)
         for path in self.out.iterdir():
             self.assertNotIn(secret, path.read_text(encoding="utf-8"), path.name)
 
@@ -260,6 +297,7 @@ class EndToEnd(Base):
         self.assertEqual(cli(gap), 0)
         self.assertEqual(cli(gap, "--strict"), 1)
         self.assertEqual(cli([{}]), 2)
+        self.assertEqual(cli(gap, "--exclude", "fehlt"), 2)
         approvals = Path(self.tmp.name) / "a.json"
         for bad in ("{", "[]", "null", '["x"]', '{"C": "Name"}', '{"C": {"by": 1}}',
                     '{"C": {"fingerprint": []}}'):

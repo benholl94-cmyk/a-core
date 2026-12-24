@@ -10,10 +10,11 @@ from .reader import ReadError, read, resolve
 from .rights import RightsError, check_rights
 
 
-def run(repo, concepts, out, commit="HEAD", approvals=None, rights=None):
+def run(repo, concepts, out, commit="HEAD", approvals=None, rights=None,
+        exclude=(), with_code=False):
     commit = resolve(repo, commit)
     rights = check_rights(repo, commit, rights)  # vor dem Einlesen, vor jeder Ausgabe
-    source = read(repo, commit)
+    source = read(repo, commit, exclude)
     entries = check(source, map_concepts(source, concepts), approvals)
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
@@ -22,8 +23,9 @@ def run(repo, concepts, out, commit="HEAD", approvals=None, rights=None):
               for e in entries]
     for name, text in {
         "eintraege.json": json.dumps(public, ensure_ascii=False, indent=2) + "\n",
-        "entwurf.md": render.onboarding(source, entries, rights),
-        "freigegeben.md": render.onboarding(source, entries, rights, approved_only=True),
+        "entwurf.md": render.onboarding(source, entries, rights, with_code=with_code),
+        "freigegeben.md": render.onboarding(source, entries, rights, approved_only=True,
+                                            with_code=with_code),
         "luecken.md": render.gaps(source, entries),
     }.items():
         # Zweite Sperre: Jede Ausgabe läuft durch die Ausblendung.
@@ -39,6 +41,9 @@ def main():
     parser.add_argument("--rights", help="Bestätigung der Nutzungsrechte als JSON (Pflicht für den Lauf)")
     parser.add_argument("--approvals", help="Freigabedatei als JSON")
     parser.add_argument("--out", default="out")
+    parser.add_argument("--exclude", action="append", default=[], metavar="PFAD",
+                        help="Ordner oder Datei nicht auswerten (mehrfach möglich)")
+    parser.add_argument("--with-code", action="store_true", help="Belegten Code im Entwurf abdrucken")
     parser.add_argument("--strict", action="store_true", help="Exit-Code 1 bei Lücken")
     args = parser.parse_args()
     try:
@@ -47,7 +52,8 @@ def main():
         approvals = None
         if args.approvals:
             approvals = validate_approvals(json.loads(Path(args.approvals).read_text(encoding="utf-8")))
-        source, entries = run(args.repo, concepts, args.out, args.commit, approvals, rights)
+        source, entries = run(args.repo, concepts, args.out, args.commit, approvals, rights,
+                              args.exclude, args.with_code)
     except (ReadError, ConceptError, ApprovalError, RightsError, OSError, ValueError) as error:
         print(f"Fehler: {error}", file=sys.stderr)
         return 2

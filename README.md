@@ -18,7 +18,18 @@ Die Ergebnisse liegen danach in `out/`, ein Ordner je Lauf.
 | `--commit` | Stand, der gelesen wird (Standard: `HEAD`) |
 | `--rights` | Bestätigung der Nutzungsrechte, ohne sie bricht der Lauf ab |
 | `--approvals` | Freigabedatei |
+| `--exclude` | Ordner oder Datei nicht auswerten, z. B. `--exclude tests`; mehrfach möglich |
+| `--with-code` | Belegten Code im Entwurf abdrucken, z. B. für die fachliche Prüfung |
 | `--strict` | Exit-Code 1, sobald Lücken bestehen |
+
+Pfade für `--exclude` gelten ab der Wurzel des Repositorys. Ausgeschlossene Pfade
+stehen in der Lückenliste; ein Pfad ohne Treffer ist ein Fehler. Lizenzdateien werden
+auch in ausgeschlossenen Ordnern berücksichtigt.
+
+a.CORE auf den eigenen Code anwenden:
+
+    python3 -m a_core --repo . --concept docs/konzept.json --rights rechte.json \
+        --exclude tests --exclude example --out out/eigen
 
 ## Nutzungsrechte
 
