@@ -31,7 +31,7 @@ class Source:
     skipped: list = field(default_factory=list)  # nicht unterstützte Dateitypen
 
 
-def _git(repo, *args):
+def git(repo, *args):
     run = subprocess.run(["git", "-C", str(repo), *args], capture_output=True)
     if run.returncode:
         raise ReadError(run.stderr.decode(errors="replace").strip())
@@ -71,20 +71,27 @@ def _symbols(path, body, prefix="", conditional=False):
                 yield from _symbols(path, block, prefix, conditional=True)
 
 
+def resolve(repo, commit):
+    return git(repo, "rev-parse", "--verify", "--end-of-options", commit + "^{commit}").decode().strip()
+
+
+def tree(repo, commit):
+    """Alle Dateien des Commits als (Modus, Pfad, Blob)."""
+    for entry in git(repo, "ls-tree", "-r", "-z", "--full-tree", commit).split(b"\0"):
+        if entry:
+            meta, path = entry.split(b"\t", 1)
+            mode, _, blob = meta.decode().split()
+            yield mode, path.decode(errors="replace"), blob
+
+
 def read(repo, commit="HEAD"):
-    sha = _git(repo, "rev-parse", "--verify", "--end-of-options", commit + "^{commit}")
-    source = Source(sha.decode().strip())
-    for entry in _git(repo, "ls-tree", "-r", "-z", "--full-tree", source.commit).split(b"\0"):
-        if not entry:
-            continue
-        meta, raw_path = entry.split(b"\t", 1)
-        mode, _, blob = meta.decode().split()
-        path = raw_path.decode(errors="replace")
+    source = Source(resolve(repo, commit))
+    for mode, path, blob in tree(repo, source.commit):
         if mode not in ("100644", "100755") or not path.endswith(".py"):
             source.skipped.append(path)
             continue
         try:
-            text = _git(repo, "cat-file", "blob", blob).decode("utf-8")
+            text = git(repo, "cat-file", "blob", blob).decode("utf-8")
             symbols = list(_symbols(path, ast.parse(text).body))
         except (UnicodeDecodeError, SyntaxError, ValueError, RecursionError) as error:
             source.unreadable.append((path, f"{type(error).__name__}: {error}"))

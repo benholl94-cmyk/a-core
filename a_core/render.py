@@ -1,13 +1,14 @@
 """Ausgabe der geprüften Einträge als Markdown."""
 from .checker import snippet
 
+RIGHTS = "Nutzungsrechte: {basis}, bestätigt durch {by} am {date}"
 LABEL = {"draft": "Entwurf, noch nicht freigegeben", "approved": "freigegeben"}
 
 
-def onboarding(source, entries, approved_only=False):
+def onboarding(source, entries, rights, approved_only=False):
     wanted = ("approved",) if approved_only else ("approved", "draft")
     parts = ["# Onboarding" + ("" if approved_only else " (Entwurf)"), "",
-             f"Stand des Quellcodes: `{source.commit}`", ""]
+             f"Stand des Quellcodes: `{source.commit}`", "", RIGHTS.format(**rights), ""]
     for entry in entries:
         if entry["status"] not in wanted:
             continue
