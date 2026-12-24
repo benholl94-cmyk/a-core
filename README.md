@@ -1,1 +1,54 @@
-# a-core
+# a.CORE (Prototyp)
+
+a.CORE prüft, ob Aussagen über Quellcode belegt sind, und erzeugt daraus einen
+Onboarding-Entwurf und eine Lückenliste. Benötigt werden Python ab 3.10 und Git.
+
+## Vorführung
+
+    python3 demo.py
+
+Die Ergebnisse liegen danach in `out/`, ein Ordner je Lauf.
+
+## Eigenes Repository
+
+    python3 -m a_core --repo PFAD --concept konzept.json --out out/eigen
+
+| Option | Wirkung |
+| --- | --- |
+| `--commit` | Stand, der gelesen wird (Standard: `HEAD`) |
+| `--approvals` | Freigabedatei |
+| `--strict` | Exit-Code 1, sobald Lücken bestehen |
+
+## Konzept
+
+Ein Beispiel steht in `example/concept.json`. Pflicht sind `concept` und `statement`.
+
+| Feld | Wirkung |
+| --- | --- |
+| `symbols` | Namen im Code, z. B. `Store.save` oder `notes/store.py:Store.save` |
+| `expect` | Erwarteter Wert einer Konstante; bei Abweichung entsteht eine Lücke |
+| `keywords` | Stichwortsuche in Namen und Beschreibungen, nur ohne `symbols` und `expect` |
+| `goal` | Lernziel |
+
+## Freigabe
+
+a.CORE gibt nichts selbst frei. Nach fachlicher Prüfung trägt ein Mensch den
+`fingerprint` aus `eintraege.json` in die Freigabedatei ein:
+
+    {"Sitzung": {"by": "Name", "fingerprint": "..."}}
+
+Ändern sich Aussage, Lernziel oder belegter Code, verfällt die Freigabe.
+
+## Grenzen
+
+- Nur Python-Dateien werden ausgewertet, andere erscheinen in der Lückenliste.
+- Ein Beleg zeigt, dass die Codestelle existiert, nicht dass die Aussage stimmt.
+  Automatisch verglichen werden nur Werte aus `expect`.
+- Die Freigabe überwacht nur die belegten Zeilen, nicht den davon aufgerufenen Code.
+- Die Erkennung von Zugangsdaten nutzt wenige Muster und ersetzt keinen Secret-Scanner.
+- Die Freigabedatei ist nicht gegen Manipulation geschützt.
+- Nutzungsrechte am Code werden nicht geprüft.
+
+## Tests
+
+    python3 -m unittest discover -s tests

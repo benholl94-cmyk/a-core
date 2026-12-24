@@ -1,0 +1,15 @@
+[
+  {"concept": "Sitzung", "statement": "Eine Sitzung endet nach 30 Minuten ohne Aktivität.",
+   "goal": "Sitzungsverhalten erklären können",
+   "symbols": ["is_expired"], "expect": {"SESSION_MINUTES": 30}},
+  {"concept": "Notiz speichern", "statement": "Beim Speichern erhält jede Notiz eine fortlaufende Nummer.",
+   "goal": "Eine Notiz anlegen können", "symbols": ["notes/store.py:Store.save"]},
+  {"concept": "Suche", "statement": "Die Suche unterscheidet nicht zwischen Groß- und Kleinschreibung.",
+   "goal": "Notizen wiederfinden", "keywords": ["Suche"]},
+  {"concept": "Notizlänge", "statement": "Eine Notiz darf höchstens 500 Zeichen lang sein.",
+   "expect": {"MAX_LENGTH": 500}},
+  {"concept": "PDF-Export", "statement": "Notizen lassen sich als PDF exportieren.",
+   "symbols": ["export_pdf"]},
+  {"concept": "Schnittstelle", "statement": "Der Zugriff auf die Schnittstelle erfolgt mit einem Token.",
+   "symbols": ["API_TOKEN"]}
+]

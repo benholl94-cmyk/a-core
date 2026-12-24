@@ -1,0 +1,184 @@
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from a_core.__main__ import run
+from a_core.checker import check, has_secret
+from a_core.mapper import ConceptError, map_concepts
+from a_core.reader import ReadError, read
+from demo import commit
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.repo = Path(self.tmp.name) / "repo"
+        self.out = Path(self.tmp.name) / "out"
+        self.repo.mkdir()
+        subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
+
+    def write(self, **files):
+        for name, content in files.items():
+            data = content if isinstance(content, bytes) else content.encode()
+            (self.repo / f"{name}.py").write_bytes(data)
+        commit(self.repo, "x")
+
+    def one(self, approvals=None, **item):
+        concept = {"concept": "C", "statement": "S"} | item
+        source = read(self.repo)
+        return check(source, map_concepts(source, [concept]), approvals)[0]
+
+
+class Reader(Base):
+    def test_reads_commit_not_working_tree(self):
+        self.write(a="X = 1\n")
+        (self.repo / "a.py").write_text("X = 2\n")
+        self.assertEqual(read(self.repo).symbols[0].value, 1)
+
+    def test_older_commit(self):
+        self.write(a="X = 1\n")
+        old = read(self.repo).commit
+        self.write(a="X = 2\n")
+        self.assertEqual(read(self.repo, old).symbols[0].value, 1)
+
+    def test_unreadable_files_are_reported(self):
+        self.write(bad="def f(:\n", latin=b"x = '\xff'\n", ok="X = 1\n")
+        source = read(self.repo)
+        self.assertEqual({p for p, _ in source.unreadable}, {"bad.py", "latin.py"})
+        self.assertEqual(len(source.symbols), 1)
+
+    def test_lines_include_decorator_and_survive_form_feed(self):
+        self.write(a="A = 1\n\x0c\n@dec\ndef f():\n    pass\n")
+        entry = self.one(symbols=["f"])
+        self.assertEqual(entry["evidence"][0]["lines"], "3-5")
+
+    def test_unknown_commit(self):
+        self.write(a="X = 1\n")
+        with self.assertRaises(ReadError):
+            read(self.repo, "--help")
+
+
+class Mapping(Base):
+    def test_missing_and_ambiguous_symbol_are_gaps(self):
+        self.write(a="def f(): pass\n", b="def f(): pass\n")
+        self.assertIn("nicht gefunden", self.one(symbols=["g"])["reasons"][0])
+        self.assertIn("mehrdeutig", self.one(symbols=["f"])["reasons"][0])
+        self.assertEqual(self.one(symbols=["b.py:f"])["status"], "draft")
+
+    def test_one_missing_symbol_blocks_whole_entry(self):
+        self.write(a="def f(): pass\n")
+        self.assertEqual(self.one(symbols=["f", "g"])["status"], "gap")
+
+    def test_keyword_matches_whole_words(self):
+        self.write(a="def save_note(): pass\ndef unsaved(): pass\n")
+        entry = self.one(keywords=["save"])
+        self.assertEqual([e["symbol"] for e in entry["evidence"]], ["save_note"])
+
+    def test_no_reference_is_gap(self):
+        self.write(a="X = 1\n")
+        self.assertEqual(self.one()["status"], "gap")
+
+    def test_invalid_concepts(self):
+        self.write(a="X = 1\n")
+        source = read(self.repo)
+        good = {"concept": "C", "statement": "S"}
+        for bad in ({}, [{}], [{"concept": "C"}], [good, good], [good | {"symbols": "f"}]):
+            with self.subTest(bad=bad), self.assertRaises(ConceptError):
+                map_concepts(source, bad)
+
+
+class Checking(Base):
+    def test_expected_value(self):
+        self.write(a="X = 1\nY = f()\n")
+        self.assertEqual(self.one(expect={"X": 1})["status"], "draft")
+        for wrong in ({"X": 2}, {"X": True}, {"Y": 1}, {"Z": 1}):
+            with self.subTest(wrong=wrong):
+                self.assertEqual(self.one(expect=wrong)["status"], "gap")
+
+    def test_approval_only_from_human_record(self):
+        self.write(a="def f(): return 1\n")
+        mark = self.one(symbols=["f"])["fingerprint"]
+        ok = {"C": {"by": "P", "fingerprint": mark}}
+        self.assertEqual(self.one(symbols=["f"])["status"], "draft")
+        self.assertEqual(self.one(ok, symbols=["f"])["status"], "approved")
+        self.assertEqual(self.one({"C": {"fingerprint": mark}}, symbols=["f"])["status"], "draft")
+
+    def test_approval_expires_only_when_evidence_or_statement_changes(self):
+        self.write(a="def f(): return 1\n")
+        ok = {"C": {"by": "P", "fingerprint": self.one(symbols=["f"])["fingerprint"]}}
+        self.write(a="\n\ndef f(): return 1\n", b="X = 1\n")
+        self.assertEqual(self.one(ok, symbols=["f"])["status"], "approved")
+        self.assertEqual(self.one(ok, symbols=["f"], statement="neu")["status"], "draft")
+        self.write(a="def f(): return 2\n")
+        entry = self.one(ok, symbols=["f"])
+        self.assertEqual(entry["status"], "draft")
+        self.assertIn("verfallen", entry["note"])
+
+    def test_approval_cannot_override_gap(self):
+        self.write(a="X = 1\n")
+        mark = self.one(expect={"X": 2})["fingerprint"]
+        self.assertEqual(self.one({"C": {"by": "P", "fingerprint": mark}}, expect={"X": 2})["status"], "gap")
+
+    def test_secrets_are_detected(self):
+        planted = ["AKIA" + "A" * 16, "ghp_" + "a" * 36, "-----BEGIN RSA " + "PRIVATE KEY-----",
+                   "db_password = 'hunter2hunter2'", 'API_KEY: str = "abcdefgh1234"',
+                   '{"token": "abcdefgh1234"}', "cfg['secret'] = 'abcdefgh1234'"]
+        for text in planted:
+            with self.subTest(text=text):
+                self.assertTrue(has_secret(text))
+        for text in ("token = load_token()", "password = ''", "Der Token wird geprüft."):
+            with self.subTest(text=text):
+                self.assertFalse(has_secret(text))
+
+
+class EndToEnd(Base):
+    def test_example(self):
+        shutil.copytree(ROOT / "example/project", self.repo, dirs_exist_ok=True)
+        commit(self.repo, "x")
+        concepts = json.loads((ROOT / "example/concept.json").read_text(encoding="utf-8"))
+        source, entries = run(self.repo, concepts, self.out)
+        self.assertEqual([e["status"] for e in entries], ["draft"] * 3 + ["gap"] * 3)
+        self.assertEqual([p for p, _ in source.unreadable], ["notes/legacy.py"])
+        output = "".join(p.read_text(encoding="utf-8") for p in self.out.iterdir())
+        self.assertNotIn("beispiel-kein-echter-token", output)
+        draft = (self.out / "entwurf.md").read_text(encoding="utf-8")
+        self.assertNotIn("PDF-Export", draft)
+        self.assertNotIn("500 Zeichen", draft)
+        self.assertNotIn("## ", (self.out / "freigegeben.md").read_text(encoding="utf-8"))
+
+    def test_secret_never_reaches_any_output(self):
+        secret = "ghp_" + "a" * 36
+        self.write(a=f"def f():\n    return '{secret}'\n", bad=f"x = '{secret}' (:\n")
+        items = [{"concept": "A", "statement": "S", "symbols": ["f"]},
+                 {"concept": "B", "statement": f"nutze {secret}", "symbols": ["f"]},
+                 {"concept": secret, "statement": "S", "symbols": ["f"]},
+                 {"concept": "D", "statement": "S", "symbols": [secret]}]
+        run(self.repo, items, self.out)
+        for path in self.out.iterdir():
+            self.assertNotIn(secret, path.read_text(encoding="utf-8"), path.name)
+
+    def test_cli_exit_codes(self):
+        self.write(a="def f(): pass\n")
+        concept = Path(self.tmp.name) / "c.json"
+
+        def cli(items, *extra):
+            concept.write_text(json.dumps(items))
+            return subprocess.run([sys.executable, "-m", "a_core", "--repo", str(self.repo), "--concept",
+                                   str(concept), "--out", str(self.out), *extra], cwd=ROOT,
+                                  capture_output=True).returncode
+        gap = [{"concept": "C", "statement": "S"}]
+        self.assertEqual(cli(gap), 0)
+        self.assertEqual(cli(gap, "--strict"), 1)
+        self.assertEqual(cli([{}]), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
