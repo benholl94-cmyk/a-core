@@ -9,6 +9,10 @@ import re
 
 from .mapper import find
 
+class ApprovalError(Exception):
+    pass
+
+
 SECRETS = [
     re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
     re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
@@ -43,8 +47,20 @@ def fingerprint(entry, snippets):
     return hashlib.sha256(json.dumps(content).encode()).hexdigest()
 
 
+def validate_approvals(approvals):
+    if not isinstance(approvals, dict):
+        raise ApprovalError("Die Freigabedatei muss ein Objekt sein.")
+    for number, item in enumerate(approvals.values(), 1):
+        if not isinstance(item, dict):
+            raise ApprovalError(f"Freigabe {number}: muss ein Objekt sein.")
+        for key in ("by", "fingerprint"):
+            if not isinstance(item.get(key, ""), str):
+                raise ApprovalError(f"Freigabe {number}: '{key}' muss Text sein.")
+    return approvals
+
+
 def check(source, entries, approvals=None):
-    approvals = approvals or {}
+    approvals = validate_approvals({} if approvals is None else approvals)
     for entry in entries:
         reasons = entry["reasons"]
         snippets = [snippet(source, e) for e in entry["evidence"]]

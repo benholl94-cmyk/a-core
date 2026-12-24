@@ -38,24 +38,37 @@ def _git(repo, *args):
     return run.stdout
 
 
-def _symbols(path, body, prefix=""):
+def _blocks(node):
+    """Anweisungslisten in if, try, with, for, while und match, in Quelltextreihenfolge."""
+    yield getattr(node, "body", [])
+    for part in [*getattr(node, "handlers", []), *getattr(node, "cases", [])]:
+        yield part.body
+    yield getattr(node, "orelse", [])
+    yield getattr(node, "finalbody", [])
+
+
+def _symbols(path, body, prefix="", conditional=False):
     for node in body:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             start = min([node.lineno] + [d.lineno for d in node.decorator_list])
             name = prefix + node.name
             yield Symbol(path, name, start, node.end_lineno, ast.get_docstring(node) or "")
             if isinstance(node, ast.ClassDef):
-                yield from _symbols(path, node.body, name + ".")
+                yield from _symbols(path, node.body, name + ".", conditional)
         elif isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None:
             targets = node.targets if isinstance(node, ast.Assign) else [node.target]
             try:
-                known, value = True, ast.literal_eval(node.value)
+                known, value = not conditional, ast.literal_eval(node.value)
             except (ValueError, TypeError, SyntaxError):
                 known, value = False, None
             for target in targets:
                 if isinstance(target, ast.Name):
                     yield Symbol(path, prefix + target.id, node.lineno, node.end_lineno,
                                  has_value=known, value=value)
+        elif isinstance(node, ast.stmt):
+            # Ob ein Block läuft, ist offen: Werte darin gelten nicht als bekannt.
+            for block in _blocks(node):
+                yield from _symbols(path, block, prefix, conditional=True)
 
 
 def read(repo, commit="HEAD"):
@@ -72,11 +85,11 @@ def read(repo, commit="HEAD"):
             continue
         try:
             text = _git(repo, "cat-file", "blob", blob).decode("utf-8")
-            tree = ast.parse(text)
+            symbols = list(_symbols(path, ast.parse(text).body))
         except (UnicodeDecodeError, SyntaxError, ValueError, RecursionError) as error:
             source.unreadable.append((path, f"{type(error).__name__}: {error}"))
             continue
         # Nur an \n trennen, damit die Zählung zu den Zeilennummern von ast passt.
         source.files[path] = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
-        source.symbols.extend(_symbols(path, tree.body))
+        source.symbols.extend(symbols)
     return source

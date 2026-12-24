@@ -42,6 +42,8 @@ a.CORE gibt nichts selbst frei. Nach fachlicher Prüfung trägt ein Mensch den
 ## Grenzen
 
 - Nur Python-Dateien werden ausgewertet, andere erscheinen in der Lückenliste.
+- Konstanten in Blöcken wie `if` oder `try` werden gefunden, ihr Wert gilt aber
+  nicht als bekannt und lässt sich nicht mit `expect` bestätigen.
 - Ein Beleg zeigt, dass die Codestelle existiert, nicht dass die Aussage stimmt.
   Automatisch verglichen werden nur Werte aus `expect`.
 - Die Freigabe überwacht nur die belegten Zeilen, nicht den davon aufgerufenen Code.
