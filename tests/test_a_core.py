@@ -60,6 +60,16 @@ class Reader(Base):
         entry = self.one(symbols=["f"])
         self.assertEqual(entry["evidence"][0]["lines"], "3-5")
 
+    def test_definitions_in_blocks_are_found(self):
+        self.write(a="if a:\n    def f1(): pass\nelif b:\n    def f2(): pass\nelse:\n    def f3(): pass\n"
+                     "try:\n    def f4(): pass\nexcept E:\n    def f5(): pass\nelse:\n    def f6(): pass\n"
+                     "finally:\n    def f7(): pass\nwith c:\n    def f8(): pass\nfor i in x:\n    def f9(): pass\n"
+                     "while y:\n    def f10(): pass\nmatch z:\n    case 1:\n        def f11(): pass\n"
+                     "class K:\n    if a:\n        def m(self): pass\n"
+                     "def outer():\n    if a:\n        def local(): pass\n")
+        names = [s.name for s in read(self.repo).symbols]
+        self.assertEqual(names, [f"f{n}" for n in range(1, 12)] + ["K", "K.m", "outer"])
+
     def test_unknown_commit(self):
         self.write(a="X = 1\n")
         with self.assertRaises(ReadError):
@@ -102,6 +112,11 @@ class Checking(Base):
         for wrong in ({"X": 2}, {"X": True}, {"Y": 1}, {"Z": 1}):
             with self.subTest(wrong=wrong):
                 self.assertEqual(self.one(expect=wrong)["status"], "gap")
+
+    def test_conditional_constant_is_never_confirmed(self):
+        self.write(a="if a:\n    X = 1\ntry:\n    Y = 1\nexcept E:\n    Y = 2\n")
+        self.assertIn("nicht direkt lesbar", self.one(expect={"X": 1})["reasons"][0])
+        self.assertIn("mehrdeutig", self.one(expect={"Y": 1})["reasons"][0])
 
     def test_approval_only_from_human_record(self):
         self.write(a="def f(): return 1\n")
@@ -178,6 +193,14 @@ class EndToEnd(Base):
         self.assertEqual(cli(gap), 0)
         self.assertEqual(cli(gap, "--strict"), 1)
         self.assertEqual(cli([{}]), 2)
+        approvals = Path(self.tmp.name) / "a.json"
+        for bad in ("{", "[]", "null", '["x"]', '{"C": "Name"}', '{"C": {"by": 1}}',
+                    '{"C": {"fingerprint": []}}'):
+            with self.subTest(bad=bad):
+                approvals.write_text(bad)
+                self.assertEqual(cli(gap, "--strict", "--approvals", str(approvals)), 2)
+        approvals.write_text("{}")
+        self.assertEqual(cli(gap, "--approvals", str(approvals)), 0)
 
 
 if __name__ == "__main__":

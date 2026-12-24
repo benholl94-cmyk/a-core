@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 from . import render
-from .checker import check, redact
+from .checker import ApprovalError, check, redact, validate_approvals
 from .mapper import ConceptError, map_concepts
 from .reader import ReadError, read
 
@@ -39,9 +39,11 @@ def main():
     args = parser.parse_args()
     try:
         concepts = json.loads(Path(args.concept).read_text(encoding="utf-8"))
-        approvals = json.loads(Path(args.approvals).read_text(encoding="utf-8")) if args.approvals else {}
+        approvals = None
+        if args.approvals:
+            approvals = validate_approvals(json.loads(Path(args.approvals).read_text(encoding="utf-8")))
         source, entries = run(args.repo, concepts, args.out, args.commit, approvals)
-    except (ReadError, ConceptError, OSError, ValueError) as error:
+    except (ReadError, ConceptError, ApprovalError, OSError, ValueError) as error:
         print(f"Fehler: {error}", file=sys.stderr)
         return 2
     count = {s: sum(e["status"] == s for e in entries) for s in ("approved", "draft", "gap")}
