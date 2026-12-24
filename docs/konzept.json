@@ -3,6 +3,8 @@
    "goal": "Erklären können, welcher Stand ausgewertet wird", "symbols": ["read", "git", "_symbols"]},
   {"concept": "Nicht lesbare Dateien", "statement": "Dateien mit ungültiger Syntax oder Kodierung werden gemeldet und brechen den Lauf nicht ab.",
    "goal": "Meldungen in der Lückenliste einordnen können", "symbols": ["read", "gaps"]},
+  {"concept": "Ausschließen", "statement": "Ausgeschlossene Pfade werden nicht ausgewertet, aber in der Lückenliste genannt; ein Pfad ohne Treffer bricht den Lauf ab.",
+   "goal": "Test- und Beispielordner gezielt ausnehmen können", "symbols": ["read", "gaps"]},
   {"concept": "Zuordnen", "statement": "Ein Symbolname muss genau eine Codestelle treffen; fehlende und mehrdeutige Namen werden zur Lücke.",
    "goal": "Ein Konzept mit eindeutigen Belegen schreiben können", "symbols": ["map_concepts", "find"]},
   {"concept": "Freigabe", "statement": "Eine Freigabe gilt nur, solange Aussage, Lernziel und belegter Code unverändert sind.",

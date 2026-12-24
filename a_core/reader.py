@@ -29,6 +29,7 @@ class Source:
     symbols: list = field(default_factory=list)
     unreadable: list = field(default_factory=list)  # (Pfad, Grund)
     skipped: list = field(default_factory=list)  # nicht unterstützte Dateitypen
+    excluded: dict = field(default_factory=dict)  # ausgeschlossener Pfad -> Anzahl Dateien
 
 
 def git(repo, *args):
@@ -84,9 +85,16 @@ def tree(repo, commit):
             yield mode, path.decode(errors="replace"), blob
 
 
-def read(repo, commit="HEAD"):
+def read(repo, commit="HEAD", exclude=()):
+    """exclude: Ordner oder Dateien, als Pfad ab der Wurzel des Repositorys."""
     source = Source(resolve(repo, commit))
+    source.excluded = {item.removeprefix("./").rstrip("/"): 0 for item in exclude}
     for mode, path, blob in tree(repo, source.commit):
+        hits = [e for e in source.excluded if path == e or path.startswith(e + "/")]
+        for hit in hits:
+            source.excluded[hit] += 1
+        if hits:
+            continue
         if mode not in ("100644", "100755") or not path.endswith(".py"):
             source.skipped.append(path)
             continue
@@ -99,4 +107,8 @@ def read(repo, commit="HEAD"):
         # Nur an \n trennen, damit die Zählung zu den Zeilennummern von ast passt.
         source.files[path] = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
         source.symbols.extend(symbols)
+    # Ein Tippfehler soll nicht unbemerkt dazu führen, dass nichts ausgeschlossen wird.
+    unused = [item for item, count in source.excluded.items() if not count]
+    if unused:
+        raise ReadError(f"Ausgeschlossener Pfad nicht gefunden: {', '.join(map(repr, unused))}")
     return source
