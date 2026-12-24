@@ -11,13 +11,25 @@ Die Ergebnisse liegen danach in `out/`, ein Ordner je Lauf.
 
 ## Eigenes Repository
 
-    python3 -m a_core --repo PFAD --concept konzept.json --out out/eigen
+    python3 -m a_core --repo PFAD --concept konzept.json --rights rechte.json --out out/eigen
 
 | Option | Wirkung |
 | --- | --- |
 | `--commit` | Stand, der gelesen wird (Standard: `HEAD`) |
+| `--rights` | Bestätigung der Nutzungsrechte, ohne sie bricht der Lauf ab |
 | `--approvals` | Freigabedatei |
 | `--strict` | Exit-Code 1, sobald Lücken bestehen |
+
+## Nutzungsrechte
+
+Vor jedem Lauf muss ein Mensch bestätigt haben, dass der Code verarbeitet werden
+darf. Ein Aufruf ohne `--rights` nennt die gefundenen Lizenzdateien und gibt eine
+Vorlage aus:
+
+    {"basis": "MIT-Lizenz", "by": "Name", "date": "2026-12-24", "fingerprint": "..."}
+
+Die Bestätigung gilt nur für dieses Repository. Sie verfällt, sobald eine Lizenzdatei
+hinzukommt, wegfällt oder geändert wird. Name und Grundlage stehen im Entwurf.
 
 ## Konzept
 
@@ -48,8 +60,8 @@ a.CORE gibt nichts selbst frei. Nach fachlicher Prüfung trägt ein Mensch den
   Automatisch verglichen werden nur Werte aus `expect`.
 - Die Freigabe überwacht nur die belegten Zeilen, nicht den davon aufgerufenen Code.
 - Die Erkennung von Zugangsdaten nutzt wenige Muster und ersetzt keinen Secret-Scanner.
-- Die Freigabedatei ist nicht gegen Manipulation geschützt.
-- Nutzungsrechte am Code werden nicht geprüft.
+- Freigabe- und Rechtedatei sind nicht gegen Manipulation geschützt.
+- Lizenzen werden nicht rechtlich bewertet, Lizenzhinweise nur im Quelltext nicht erkannt.
 
 ## Tests
 

@@ -10,6 +10,7 @@ import tempfile
 from pathlib import Path
 
 from a_core.__main__ import run
+from a_core.rights import rights_fingerprint
 
 HERE = Path(__file__).resolve().parent
 
@@ -37,13 +38,16 @@ def main():
         shutil.copytree(HERE / "example/project", repo)
         subprocess.run(["git", "init", "-q", str(repo)], check=True)
         commit(repo, "Erster Stand")
-        _, entries = run(repo, concepts, HERE / "out/1-erster-lauf")
+        # Steht hier für die Rechtedatei, die sonst ein Mensch nach Prüfung ausfüllt.
+        rights = {"basis": "Beispielcode dieses Projekts", "by": "Demo", "date": "2026-01-01",
+                  "fingerprint": rights_fingerprint(repo, "HEAD")}
+        _, entries = run(repo, concepts, HERE / "out/1-erster-lauf", rights=rights)
         show("1. Erster Lauf", entries)
 
         # Steht hier für die Freigabedatei, die sonst ein Mensch pflegt.
         approvals = {e["concept"]: {"by": "Demo", "fingerprint": e["fingerprint"]}
                      for e in entries if e["concept"] in ("Sitzung", "Notiz speichern")}
-        _, entries = run(repo, concepts, HERE / "out/2-nach-freigabe", approvals=approvals)
+        _, entries = run(repo, concepts, HERE / "out/2-nach-freigabe", approvals=approvals, rights=rights)
         show("2. Nach simulierter Freigabe von zwei Einträgen", entries)
 
         for name, old, new in (("session.py", "SESSION_MINUTES = 30", "SESSION_MINUTES = 60"),
@@ -51,7 +55,7 @@ def main():
             path = repo / "notes" / name
             path.write_text(path.read_text(encoding="utf-8").replace(old, new), encoding="utf-8")
         commit(repo, "Verhalten geändert")
-        _, entries = run(repo, concepts, HERE / "out/3-nach-codeaenderung", approvals=approvals)
+        _, entries = run(repo, concepts, HERE / "out/3-nach-codeaenderung", approvals=approvals, rights=rights)
         show("3. Nach Codeänderung (Sitzung 60 Minuten, Nummern ab 0)", entries)
 
 

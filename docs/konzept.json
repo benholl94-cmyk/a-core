@@ -1,6 +1,6 @@
 [
   {"concept": "Einlesen", "statement": "a.CORE liest einen festen Commit, nicht das Arbeitsverzeichnis, und führt den gelesenen Code nicht aus.",
-   "goal": "Erklären können, welcher Stand ausgewertet wird", "symbols": ["read", "_git", "_symbols"]},
+   "goal": "Erklären können, welcher Stand ausgewertet wird", "symbols": ["read", "git", "_symbols"]},
   {"concept": "Nicht lesbare Dateien", "statement": "Dateien mit ungültiger Syntax oder Kodierung werden gemeldet und brechen den Lauf nicht ab.",
    "goal": "Meldungen in der Lückenliste einordnen können", "symbols": ["read", "gaps"]},
   {"concept": "Zuordnen", "statement": "Ein Symbolname muss genau eine Codestelle treffen; fehlende und mehrdeutige Namen werden zur Lücke.",
@@ -14,6 +14,6 @@
    "expect": {"LABEL": {"draft": "Entwurf, noch nicht freigegeben", "approved": "freigegeben"}}},
   {"concept": "Aufruf", "statement": "Der Aufruf endet mit 0 bei Erfolg, mit 1 bei Lücken im strengen Modus und mit 2 bei Fehlern.",
    "goal": "a.CORE in einen automatischen Ablauf einbinden können", "symbols": ["a_core/__main__.py:main"]},
-  {"concept": "Nutzungsrechte", "statement": "Vor dem ersten Lauf wird geprüft, ob die Nutzungsrechte am Code geklärt sind.",
-   "goal": "Wissen, welcher Code verarbeitet werden darf", "keywords": ["Lizenz", "Nutzungsrechte", "license"]}
+  {"concept": "Nutzungsrechte", "statement": "Ohne schriftliche Bestätigung der Nutzungsrechte durch einen Menschen läuft a.CORE nicht; Lizenzen bewertet es nicht selbst.",
+   "goal": "Wissen, welcher Code verarbeitet werden darf", "symbols": ["check_rights", "rights_fingerprint", "license_files", "run"]}
 ]

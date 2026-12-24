@@ -6,10 +6,13 @@ from pathlib import Path
 from . import render
 from .checker import ApprovalError, check, redact, validate_approvals
 from .mapper import ConceptError, map_concepts
-from .reader import ReadError, read
+from .reader import ReadError, read, resolve
+from .rights import RightsError, check_rights
 
 
-def run(repo, concepts, out, commit="HEAD", approvals=None):
+def run(repo, concepts, out, commit="HEAD", approvals=None, rights=None):
+    commit = resolve(repo, commit)
+    rights = check_rights(repo, commit, rights)  # vor dem Einlesen, vor jeder Ausgabe
     source = read(repo, commit)
     entries = check(source, map_concepts(source, concepts), approvals)
     out = Path(out)
@@ -19,8 +22,8 @@ def run(repo, concepts, out, commit="HEAD", approvals=None):
               for e in entries]
     for name, text in {
         "eintraege.json": json.dumps(public, ensure_ascii=False, indent=2) + "\n",
-        "entwurf.md": render.onboarding(source, entries),
-        "freigegeben.md": render.onboarding(source, entries, approved_only=True),
+        "entwurf.md": render.onboarding(source, entries, rights),
+        "freigegeben.md": render.onboarding(source, entries, rights, approved_only=True),
         "luecken.md": render.gaps(source, entries),
     }.items():
         # Zweite Sperre: Jede Ausgabe läuft durch die Ausblendung.
@@ -33,17 +36,19 @@ def main():
     parser.add_argument("--repo", required=True, help="Git-Repository")
     parser.add_argument("--commit", default="HEAD")
     parser.add_argument("--concept", required=True, help="Konzept als JSON")
+    parser.add_argument("--rights", help="Bestätigung der Nutzungsrechte als JSON (Pflicht für den Lauf)")
     parser.add_argument("--approvals", help="Freigabedatei als JSON")
     parser.add_argument("--out", default="out")
     parser.add_argument("--strict", action="store_true", help="Exit-Code 1 bei Lücken")
     args = parser.parse_args()
     try:
         concepts = json.loads(Path(args.concept).read_text(encoding="utf-8"))
+        rights = json.loads(Path(args.rights).read_text(encoding="utf-8")) if args.rights else None
         approvals = None
         if args.approvals:
             approvals = validate_approvals(json.loads(Path(args.approvals).read_text(encoding="utf-8")))
-        source, entries = run(args.repo, concepts, args.out, args.commit, approvals)
-    except (ReadError, ConceptError, ApprovalError, OSError, ValueError) as error:
+        source, entries = run(args.repo, concepts, args.out, args.commit, approvals, rights)
+    except (ReadError, ConceptError, ApprovalError, RightsError, OSError, ValueError) as error:
         print(f"Fehler: {error}", file=sys.stderr)
         return 2
     count = {s: sum(e["status"] == s for e in entries) for s in ("approved", "draft", "gap")}

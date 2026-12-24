@@ -13,6 +13,7 @@ from a_core.__main__ import run
 from a_core.checker import check, has_secret
 from a_core.mapper import ConceptError, map_concepts
 from a_core.reader import ReadError, read
+from a_core.rights import RightsError, check_rights, rights_fingerprint
 from demo import commit
 
 
@@ -30,6 +31,10 @@ class Base(unittest.TestCase):
             data = content if isinstance(content, bytes) else content.encode()
             (self.repo / f"{name}.py").write_bytes(data)
         commit(self.repo, "x")
+
+    def rights(self, **changes):
+        return {"basis": "Test", "by": "P", "date": "2026-01-01",
+                "fingerprint": rights_fingerprint(self.repo, "HEAD")} | changes
 
     def one(self, approvals=None, **item):
         concept = {"concept": "C", "statement": "S"} | item
@@ -154,12 +159,69 @@ class Checking(Base):
                 self.assertFalse(has_secret(text))
 
 
+class Rights(Base):
+    def refused(self, rights, text):
+        with self.assertRaisesRegex(RightsError, text):
+            check_rights(self.repo, "HEAD", rights)
+
+    def test_missing_or_incomplete(self):
+        self.write(a="X = 1\n")
+        self.refused(None, "nicht bestätigt")
+        self.refused([], "Objekt")
+        for key in ("basis", "by", "date", "fingerprint"):
+            self.refused(self.rights(**{key: " "}), key)
+            self.refused(self.rights(**{key: 1}), key)
+        for day in ("gestern", "2026-13-01", "20260101"):
+            self.refused(self.rights(date=day), "JJJJ-MM-TT")
+        self.assertTrue(check_rights(self.repo, "HEAD", self.rights()))
+
+    def test_nothing_is_written_without_rights(self):
+        self.write(a="X = 1\n")
+        with self.assertRaises(RightsError):
+            run(self.repo, [], self.out)
+        self.assertFalse(self.out.exists())
+
+    def test_survives_code_change_but_not_license_change(self):
+        (self.repo / "LICENSE").write_text("MIT")
+        self.write(a="X = 1\n")
+        rights = self.rights()
+        self.write(a="X = 2\n", license_tools="X = 1\n")
+        self.assertTrue(check_rights(self.repo, "HEAD", rights))
+        (self.repo / "vendor").mkdir()
+        (self.repo / "vendor/COPYING.txt").write_text("GPL")
+        commit(self.repo, "x")
+        self.refused(rights, "vendor/COPYING.txt")
+        (self.repo / "vendor/COPYING.txt").unlink()
+        (self.repo / "LICENSE").write_text("proprietär")
+        commit(self.repo, "x")
+        self.refused(rights, "geändert")
+
+    def test_not_valid_for_other_repository(self):
+        self.write(a="X = 1\n")
+        rights = self.rights()
+        other = Path(self.tmp.name) / "other"
+        other.mkdir()
+        subprocess.run(["git", "init", "-q", str(other)], check=True)
+        (other / "b.py").write_text("Y = 1\n")
+        commit(other, "x")
+        with self.assertRaisesRegex(RightsError, "anderen Repository"):
+            check_rights(other, "HEAD", rights)
+
+    def test_shallow_clone_is_refused(self):
+        self.write(a="X = 1\n")
+        self.write(a="X = 2\n")
+        shallow = Path(self.tmp.name) / "shallow"
+        subprocess.run(["git", "clone", "-q", "--depth=1", self.repo.as_uri(), str(shallow)], check=True)
+        with self.assertRaisesRegex(RightsError, "unshallow"):
+            check_rights(shallow, "HEAD", None)
+
+
 class EndToEnd(Base):
     def test_example(self):
         shutil.copytree(ROOT / "example/project", self.repo, dirs_exist_ok=True)
         commit(self.repo, "x")
         concepts = json.loads((ROOT / "example/concept.json").read_text(encoding="utf-8"))
-        source, entries = run(self.repo, concepts, self.out)
+        source, entries = run(self.repo, concepts, self.out, rights=self.rights())
         self.assertEqual([e["status"] for e in entries], ["draft"] * 3 + ["gap"] * 3)
         self.assertEqual([p for p, _ in source.unreadable], ["notes/legacy.py"])
         output = "".join(p.read_text(encoding="utf-8") for p in self.out.iterdir())
@@ -176,20 +238,25 @@ class EndToEnd(Base):
                  {"concept": "B", "statement": f"nutze {secret}", "symbols": ["f"]},
                  {"concept": secret, "statement": "S", "symbols": ["f"]},
                  {"concept": "D", "statement": "S", "symbols": [secret]}]
-        run(self.repo, items, self.out)
+        run(self.repo, items, self.out, rights=self.rights())
         for path in self.out.iterdir():
             self.assertNotIn(secret, path.read_text(encoding="utf-8"), path.name)
 
     def test_cli_exit_codes(self):
         self.write(a="def f(): pass\n")
         concept = Path(self.tmp.name) / "c.json"
+        rights = Path(self.tmp.name) / "r.json"
+        rights.write_text(json.dumps(self.rights()))
 
-        def cli(items, *extra):
+        def cli(items, *extra, rights=rights):
             concept.write_text(json.dumps(items))
             return subprocess.run([sys.executable, "-m", "a_core", "--repo", str(self.repo), "--concept",
-                                   str(concept), "--out", str(self.out), *extra], cwd=ROOT,
+                                   str(concept), "--out", str(self.out), *(["--rights", str(rights)] if rights else []),
+                                   *extra], cwd=ROOT,
                                   capture_output=True).returncode
         gap = [{"concept": "C", "statement": "S"}]
+        self.assertEqual(cli(gap, rights=None), 2)
+        self.assertFalse(self.out.exists())
         self.assertEqual(cli(gap), 0)
         self.assertEqual(cli(gap, "--strict"), 1)
         self.assertEqual(cli([{}]), 2)
