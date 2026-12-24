@@ -52,3 +52,10 @@ a.CORE gibt nichts selbst frei. Nach fachlicher Prüfung trägt ein Mensch den
 ## Tests
 
     python3 -m unittest discover -s tests
+
+Auf GitHub laufen die Tests bei jedem Pull Request und jeder Änderung an `main`
+mit Python 3.10 bis 3.14.
+
+## Lizenz
+
+MIT, siehe [LICENSE](LICENSE).
