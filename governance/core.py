@@ -11,11 +11,11 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from a_core.checker import has_secret
-from a_core.reader import ReadError, git, resolve
+from a_core.reader import ReadError, git, resolve, tree
 
 from .index import validate_index
 from .log import Log, digest
-from .rules import FIELDS, decide
+from .rules import FIELDS, WITH_PATH, decide, inside
 
 STAGES = ("ANGENOMMEN", "DOCUMENTED", "IMPLEMENTED", "TESTED", "VALIDATED", "RELEASED")
 ENDS = ("UNVOLLSTÄNDIG", "GESCHEITERT", "GESTOPPT")
@@ -171,10 +171,30 @@ class Core:
 
     @staticmethod
     def _head(order):
+        ref = "refs/heads/" + order["zweig"]
         try:
-            return resolve(order["pfad"], "refs/heads/" + order["zweig"])
+            # Nur echte Zweignamen: 'main~0' oder 'main@{0}' meinen sonst den Hauptzweig.
+            git(order["pfad"], "check-ref-format", ref)
+            commit = resolve(order["pfad"], ref)
+            target = git(order["pfad"], "for-each-ref", "--format=%(symref)", ref).strip()
         except ReadError as error:
             raise CoreError(f"Arbeitszweig '{order['zweig']}' ist nicht lesbar: {error}") from None
+        if target:
+            raise CoreError(f"Arbeitszweig '{order['zweig']}' ist nur ein Verweis auf einen anderen Zweig.")
+        return commit
+
+    @staticmethod
+    def _through_link(order, path, head):
+        """Führt der Pfad über einen Symlink, im Commit oder im Arbeitsverzeichnis?"""
+        links = [p for mode, p, _ in tree(order["pfad"], head) if mode == "120000"]
+        if inside(path, links, fold=True):
+            return True
+        place = Path(order["pfad"])
+        for part in path.split("/"):
+            place /= part
+            if place.is_symlink():
+                return True
+        return False
 
     @staticmethod
     def _is_work(order, commit):
@@ -315,12 +335,16 @@ class Core:
         action = dict(zip(FIELDS, (effect, target, branch, environment, content)))
         with self._step() as state:
             order = self._order(name)
+            head = self._head(order)
             verdict, reason = decide(state.index, agent, order, action)
+            if (verdict != "abgelehnt" and effect in WITH_PATH
+                    and self._through_link(order, target, head)):
+                verdict, reason = "abgelehnt", "Pfad führt über einen Symlink"
             if verdict == "abgelehnt":
                 self._record("abgelehnt", auftrag=name, agent=agent, aktion=action, grund=reason)
                 return verdict, reason, None
             # Das JA hängt an Aktion, Index und Stand: Ändert sich eines davon, verfällt es.
-            token = digest([name, agent, action, self._head(order), digest(state.index)])
+            token = digest([name, agent, action, head, digest(state.index)])
             pending = state.requests.get(token)
             if verdict == "ja" and not (pending and pending["ja"]):
                 if not pending:

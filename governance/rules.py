@@ -52,6 +52,9 @@ def decide(index, name, order, action):
             return "abgelehnt", "Pfad ist nicht eindeutig oder verlässt das Repository"
         if not inside(path, agent["pfade"]):
             return "abgelehnt", "Pfad ist für den Agenten nicht eingetragen"
+        if ".git" in path.casefold().split("/"):
+            # Auch Lesen: Dort können Zugangsdaten stehen.
+            return "abgelehnt", "Pfad ist geschützt"
         if effect != "liest":
             protected = [*index["geschuetzt"], ".git"]
             # Auch ein Ordner über einem geschützten Pfad ist tabu.

@@ -113,6 +113,23 @@ class G1Wortlaut(Base):
         self.fails("Datenordner", inside.accept, "x", "demo", self.repo, "arbeit")
 
 
+    def test_rejects_other_spellings_of_main_branch(self):
+        for branch in ("main~0", "main^0", "main^{commit}", "main@{0}"):
+            with self.subTest(branch):
+                self.fails("nicht lesbar", self.core.accept, "x", "demo", self.repo, branch)
+        git(self.repo, "symbolic-ref", "refs/heads/tarnung", "refs/heads/main")
+        self.fails("Verweis", self.core.accept, "x", "demo", self.repo, "tarnung")
+
+    def test_work_branch_turned_into_link_blocks_order(self):
+        name = self.order()
+        git(self.repo, "symbolic-ref", "refs/heads/arbeit", "refs/heads/main")
+        self.fails("Verweis", self.core.request, "coder", name, "liest", "src/a.py")
+
+    def test_ordinary_branch_with_slash_is_accepted(self):
+        git(self.repo, "branch", "claude/suche-1")
+        self.assertEqual(self.core.accept("x", "demo", self.repo, "claude/suche-1"), "A1")
+
+
 class G2Agenten(Base):
     def test_only_active_assigned_agent_gets_rights(self):
         name = self.order()
@@ -164,6 +181,27 @@ class G3Rechte(Base):
                 ("zaubert", "src/a.py", "arbeit")):
             with self.subTest(effect=effect, target=target, branch=branch):
                 self.assertEqual(self.verdict(name, effect, target, branch), "abgelehnt")
+
+    def test_rejects_path_through_symlink(self):
+        name = self.order()
+        (self.repo / "src").mkdir()
+        (self.repo / "src/link").symlink_to("../governance")
+        for committed in (False, True):
+            if committed:
+                self.commit("Symlink")
+                (self.repo / "src/link").unlink()  # nur noch im Commit vorhanden
+            for effect in ("liest", "aendert", "loescht"):
+                with self.subTest(effect=effect, committed=committed):
+                    self.assertEqual(self.verdict(name, effect, "src/link/core.py", "arbeit"), "abgelehnt")
+        self.assertEqual(self.verdict(name, "aendert", "src/linker.py", "arbeit"), "erlaubt")
+
+    def test_git_folder_cannot_be_read(self):
+        name = self.order()
+        self.core.activate_index(index(pfade=["."]), PHRASE)
+        for path in (".git/config", ".GIT/config", "src/modul/.git/config"):
+            with self.subTest(path):
+                self.assertEqual(self.verdict(name, "liest", path), "abgelehnt")
+        self.assertEqual(self.verdict(name, "liest", ".gitignore"), "erlaubt")
 
     def test_no_change_without_specification(self):
         self.assertEqual(self.verdict(self.order(0), "aendert", "src/a.py", "arbeit"), "abgelehnt")

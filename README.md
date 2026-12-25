@@ -122,6 +122,9 @@ Grenzen dieser Stufe:
 - Zeit-, Runden- und Kostengrenzen stehen im Index, werden aber erst mit dem ersten
   Agenten durchgesetzt.
 - Freigegebene Befehle werden nicht auf ihren Inhalt untersucht.
+- Symlinks erkennt der Kern im Commit und unter `--pfad`. Arbeitet ein Agent in einer
+  anderen Kopie, sieht der Kern dort neu angelegte Symlinks erst nach dem Commit.
+- Ob der Name aus `--repo` zum Ordner aus `--pfad` gehört, prüft der Kern nicht.
 
 ## Tests
 
