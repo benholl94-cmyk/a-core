@@ -1,0 +1,89 @@
+[
+  {
+    "id": "G1",
+    "anforderung": "Auftrag verankern",
+    "kriterium": "Der Wortlaut ist mit Prüfsumme gespeichert. Jede Änderung daran wird erkannt.",
+    "tests": [
+      "tests.test_governance.G1Wortlaut"
+    ]
+  },
+  {
+    "id": "G2",
+    "anforderung": "Agenten kennen",
+    "kriterium": "Ein Agent ohne Eintrag im Index erhält keinen Auftrag und kein Recht.",
+    "tests": [
+      "tests.test_governance.G2Agenten"
+    ]
+  },
+  {
+    "id": "G3",
+    "anforderung": "Rechte begrenzen",
+    "kriterium": "Eine Aktion ohne passende Regel wird abgelehnt.",
+    "tests": [
+      "tests.test_governance.G3Rechte"
+    ]
+  },
+  {
+    "id": "G4",
+    "anforderung": "JA einholen",
+    "kriterium": "Senden, Löschen, Veröffentlichen und Geld laufen nur mit einem JA zu genau dieser Aktion.",
+    "tests": [
+      "tests.test_governance.G4Ja"
+    ]
+  },
+  {
+    "id": "G5",
+    "anforderung": "Ergebnisse belegen",
+    "kriterium": "Ein Agent kann den Zustand „getestet“ nicht selbst setzen.",
+    "tests": [
+      "tests.test_governance.G5Nachweise"
+    ]
+  },
+  {
+    "id": "G6",
+    "anforderung": "Lückenlos protokollieren",
+    "kriterium": "Eine geänderte oder entfernte Protokollzeile wird bei der Prüfung erkannt, auch nach einem Neustart.",
+    "tests": [
+      "tests.test_governance.G6Protokoll"
+    ]
+  },
+  {
+    "id": "G7",
+    "anforderung": "Grenzen durchsetzen",
+    "kriterium": "Beim Erreichen von Zeit-, Runden- oder Kostengrenze endet der Lauf sofort als UNVOLLSTÄNDIG.",
+    "tests": [],
+    "offen": "Noch nicht umgesetzt, folgt mit dem ersten Coder-Agenten (Umsetzungsstufe 3)."
+  },
+  {
+    "id": "G8",
+    "anforderung": "Anhalten",
+    "kriterium": "Ein Stopp verhindert jede weitere Aktion aller Agenten.",
+    "tests": [
+      "tests.test_governance.G8Stopp"
+    ]
+  },
+  {
+    "id": "B1",
+    "anforderung": "Bedienen",
+    "kriterium": "Der ganze Weg läuft über die Befehlszeile, Fehler enden mit Code 2.",
+    "tests": [
+      "tests.test_governance.Befehle"
+    ]
+  },
+  {
+    "id": "B2",
+    "anforderung": "Belege im Code prüfen",
+    "kriterium": "a.CORE prüft Aussagen am Code, und eine Freigabe verfällt mit der Änderung des Codes.",
+    "tests": [
+      "tests.test_a_core"
+    ]
+  },
+  {
+    "id": "B3",
+    "anforderung": "Standards neu prüfen",
+    "kriterium": "Fehlende, übersprungene oder nicht zugeordnete Nachweise gelten nie als bestanden.",
+    "tests": [
+      "tests.test_standards"
+    ]
+  }
+]
