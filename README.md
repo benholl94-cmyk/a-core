@@ -111,6 +111,18 @@ Ausführung und verfällt mit einem neuen Commit oder Index.
   aus. Außerhalb des Datenordners aufbewahrt, deckt er mit `pruefen --anker` auch ein
   vollständig neu geschriebenes Protokoll auf.
 
+### Standards neu prüfen
+
+    python3 -m governance.standards --zweigschutz benholl94-cmyk/a-core
+
+`governance/standards.json` ordnet jedem Standard seine Tests zu. Der Befehl führt alle
+neu aus und vergleicht den Schutz des Hauptzweigs mit `governance/zweigschutz.json`.
+Frühere Ergebnisse zählen nicht. Fehlt ein Nachweis, heißt der Standard UNVOLLSTÄNDIG
+oder VERLETZT, nie BESTANDEN. GitHub wiederholt die Prüfung bei jeder Änderung am
+Hauptzweig und jeden Montag.
+Ausnahmen vom Zweigschutz zeigt GitHub nur Konten mit Schreibrecht: Der automatische Lauf
+meldet den Schutz deshalb höchstens als UNVOLLSTÄNDIG.
+
 Grenzen dieser Stufe:
 
 - Der Kern wirkt nur, wenn Agenten keinen eigenen Zugang zum Repository haben und der
