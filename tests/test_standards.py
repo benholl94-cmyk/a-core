@@ -55,17 +55,36 @@ class Neupruefung(unittest.TestCase):
         self.assertTrue(all("G8Stopp" in name for name in unassigned(without, folder)))
         self.assertTrue(unassigned(without, folder))
 
+    @staticmethod
+    def github(rules, detail):
+        """Nachgebildetes GitHub mit Seiten zu je 100 Regeln."""
+        def fetch(path):
+            if "/rulesets/" in path:
+                return detail
+            page = int(path.rsplit("page=", 1)[1])
+            return [{**rule, "ruleset_id": 1} for rule in rules][(page - 1) * 100:page * 100]
+        return fetch
+
+    def protection(self, rules, detail=None):
+        return judge_protection("x/y", self.github(rules, {"bypass_actors": []} if detail is None else detail))[0]
+
     def test_protection_must_match_every_rule(self):
-        extra = [{**rule, "ruleset_id": 1} for rule in WANTED]
-        self.assertEqual(judge_protection("x/y", lambda repo: extra)[0], PASSED)
+        self.assertEqual(self.protection(WANTED), PASSED)
         for number in range(len(WANTED)):
-            self.assertEqual(judge_protection("x/y", lambda repo: WANTED[:number] + WANTED[number + 1:])[0], FAILED)
+            self.assertEqual(self.protection(WANTED[:number] + WANTED[number + 1:]), FAILED)
         weaker = json.loads(json.dumps(WANTED))
         weaker[-1]["parameters"]["required_status_checks"].pop()
-        self.assertEqual(judge_protection("x/y", lambda repo: weaker)[0], FAILED)
+        self.assertEqual(self.protection(weaker), FAILED)
+
+    def test_rules_on_later_pages_count(self):
+        self.assertEqual(self.protection([{"type": "creation"}] * 100 + WANTED), PASSED)
+
+    def test_bypass_is_never_passed(self):
+        self.assertEqual(self.protection(WANTED, {"bypass_actors": [{"actor_id": 5}]}), FAILED)
+        self.assertEqual(self.protection(WANTED, {}), OPEN)
 
     def test_unreachable_protection_is_not_passed(self):
-        def broken(repo):
+        def broken(path):
             raise OSError("kein Netz")
         self.assertEqual(judge_protection("x/y", broken)[0], FAILED)
 

@@ -67,13 +67,24 @@ def unassigned(standards, folder):
     return sorted(t for t in found if not any(t == n or t.startswith(n + ".") for n in names))
 
 
-def fetch_rules(repo):
-    request = urllib.request.Request(f"https://api.github.com/repos/{repo}/rules/branches/main",
+def fetch(path):
+    request = urllib.request.Request("https://api.github.com/repos/" + path,
                                      headers={"Accept": "application/vnd.github+json"})
     if os.environ.get("GITHUB_TOKEN"):
         request.add_header("Authorization", "Bearer " + os.environ["GITHUB_TOKEN"])
     with urllib.request.urlopen(request, timeout=30) as answer:
         return json.load(answer)
+
+
+def branch_rules(repo, fetch):
+    """Alle Regeln des Hauptzweigs, über alle Seiten."""
+    rules, page = [], 1
+    while True:
+        part = fetch(f"{repo}/rules/branches/main?per_page=100&page={page}")
+        rules += part
+        if len(part) < 100:
+            return rules
+        page += 1
 
 
 def covers(wanted, actual):
@@ -85,14 +96,26 @@ def covers(wanted, actual):
     return type(wanted) is type(actual) and wanted == actual
 
 
-def judge_protection(repo, fetch=fetch_rules, path=HERE / "zweigschutz.json"):
+def judge_protection(repo, fetch=fetch, path=HERE / "zweigschutz.json"):
     wanted = json.loads(Path(path).read_text(encoding="utf-8"))["rules"]
     try:
-        actual = fetch(repo)
-    except (OSError, ValueError) as error:
-        return FAILED, f"Nicht prüfbar: {error}"
-    missing = [rule["type"] for rule in wanted if not covers([rule], actual)]
-    return (FAILED, "Fehlt oder weicht ab: " + ", ".join(missing)) if missing else (PASSED, "Alle Regeln aktiv")
+        rules = branch_rules(repo, fetch)
+        # GitHub nennt Ausnahmen nur Konten mit Schreibrecht: Fehlt das Feld, ist es unbekannt.
+        bypass = {number: fetch(f"{repo}/rulesets/{number}").get("bypass_actors")
+                  for number in {rule["ruleset_id"] for rule in rules}}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+        return FAILED, f"Nicht prüfbar: {error!r}"
+
+    def missing(allowed):
+        usable = [rule for rule in rules if allowed(bypass[rule["ruleset_id"]])]
+        return [rule["type"] for rule in wanted if not covers([rule], usable)]
+
+    # Regeln mit eingetragenen Ausnahmen schützen nicht und zählen deshalb nicht.
+    if lacking := missing(lambda actors: not actors):
+        return FAILED, "Fehlt, weicht ab oder hat Ausnahmen: " + ", ".join(lacking)
+    if missing(lambda actors: actors == []):
+        return OPEN, "Alle Regeln aktiv, Ausnahmen sind für dieses Konto nicht einsehbar"
+    return PASSED, "Alle Regeln aktiv, keine Ausnahmen"
 
 
 def main(argv=None):

@@ -120,6 +120,8 @@ neu aus und vergleicht den Schutz des Hauptzweigs mit `governance/zweigschutz.js
 Frühere Ergebnisse zählen nicht. Fehlt ein Nachweis, heißt der Standard UNVOLLSTÄNDIG
 oder VERLETZT, nie BESTANDEN. GitHub wiederholt die Prüfung bei jeder Änderung am
 Hauptzweig und jeden Montag.
+Ausnahmen vom Zweigschutz zeigt GitHub nur Konten mit Schreibrecht: Der automatische Lauf
+meldet den Schutz deshalb höchstens als UNVOLLSTÄNDIG.
 
 Grenzen dieser Stufe:
 
