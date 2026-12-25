@@ -1,0 +1,52 @@
+{
+  "hauptzweige": ["main", "master"],
+  "geschuetzt": ["governance", "a_core", ".github"],
+  "befehle_in_testumgebung_ohne_ja": false,
+  "agenten": {
+    "coder-1": {
+      "rolle": "Ändert Code",
+      "version": "0",
+      "wirkungen": ["liest", "aendert", "fuehrt_aus"],
+      "repositories": ["a-core"],
+      "pfade": ["."],
+      "grenzen": {"minuten": 0, "runden": 0, "euro": 0},
+      "status": "geplant"
+    },
+    "pruefer-1": {
+      "rolle": "Prüft Ergebnisse",
+      "version": "0",
+      "wirkungen": ["liest", "fuehrt_aus"],
+      "repositories": ["a-core"],
+      "pfade": ["."],
+      "grenzen": {"minuten": 0, "runden": 0, "euro": 0},
+      "status": "geplant"
+    },
+    "a-core": {
+      "rolle": "Prüft Belege im Code",
+      "version": "726deda9615d",
+      "wirkungen": ["liest"],
+      "repositories": ["a-core"],
+      "pfade": ["."],
+      "grenzen": {"minuten": 0, "runden": 0, "euro": 0},
+      "status": "geplant"
+    },
+    "supervisor": {
+      "rolle": "Führt Aufträge aus",
+      "version": "eb24dcc8575e",
+      "wirkungen": [],
+      "repositories": [],
+      "pfade": [],
+      "grenzen": {"minuten": 0, "runden": 0, "euro": 0},
+      "status": "gesperrt"
+    },
+    "konsole": {
+      "rolle": "Agent der Mythos.C Konsole",
+      "version": "f80b341e06d9",
+      "wirkungen": [],
+      "repositories": [],
+      "pfade": [],
+      "grenzen": {"minuten": 0, "runden": 0, "euro": 0},
+      "status": "gesperrt"
+    }
+  }
+}

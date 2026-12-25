@@ -74,6 +74,55 @@ a.CORE gibt nichts selbst frei. Nach fachlicher Prüfung trägt ein Mensch den
 - Freigabe- und Rechtedatei sind nicht gegen Manipulation geschützt.
 - Lizenzen werden nicht rechtlich bewertet, Lizenzhinweise nur im Quelltext nicht erkannt.
 
+## Governance-Kern (Stufe 1)
+
+Das Paket `governance` entscheidet, was Coder-Agenten dürfen, und führt jeden Auftrag
+vom Wortlaut bis zur Freigabe. Es läuft unter macOS und Linux, ohne Fremdpakete. Noch
+ist kein Agent angebunden, und der Kern führt selbst nichts aus.
+
+    python3 -m governance --daten ~/governance-daten einrichten
+    python3 -m governance --daten ~/governance-daten index governance/agenten.json
+    python3 -m governance --daten ~/governance-daten annehmen "Wortlaut" \
+        --repo a-core --pfad . --zweig ARBEITSZWEIG
+    python3 -m governance --daten ~/governance-daten status
+
+Alle Befehle zeigt `python3 -m governance --help`.
+
+| Stufe | Zustand | Nötig |
+| --- | --- | --- |
+| 0 | ANGENOMMEN | Wortlaut, mit Prüfsumme gespeichert |
+| 1 | DOCUMENTED | Abnahmekriterien |
+| 2 | IMPLEMENTED | Neuer Commit, den der Kern selbst einliest |
+| 3 | TESTED | Testnachweis zu diesem Commit |
+| 4 | VALIDATED | Ein Beleg je Abnahmekriterium |
+| 5 | RELEASED | JA zu diesem Commit |
+
+Ein neuer Commit setzt den Auftrag auf Stufe 2 zurück. Ein JA gilt für genau eine
+Ausführung und verfällt mit einem neuen Commit oder Index.
+
+- **Agenten:** Im mitgelieferten Index ist kein Agent aktiv. Eine Änderung an
+  `agenten.json` wirkt erst, wenn sie mit dem Kennwort aktiviert wird.
+- **Rechte:** Was keine Regel erlaubt, wird abgelehnt. Senden, Löschen, Veröffentlichen,
+  Geld und Verträge brauchen immer ein JA. Befehle brauchen es auch in der
+  Testumgebung, bis `befehle_in_testumgebung_ohne_ja` eingeschaltet ist.
+- **Kennwort:** Index, Stufen 3 bis 5, JA und das Aufheben eines Stopps verlangen es.
+  Stoppen darf jeder.
+- **Protokoll:** `pruefen` erkennt geänderte und entfernte Zeilen und gibt einen Anker
+  aus. Außerhalb des Datenordners aufbewahrt, deckt er mit `pruefen --anker` auch ein
+  vollständig neu geschriebenes Protokoll auf.
+
+Grenzen dieser Stufe:
+
+- Der Kern wirkt nur, wenn Agenten keinen eigenen Zugang zum Repository haben und der
+  Hauptzweig geschützt ist.
+- Die Kennung eines Agenten wird noch nicht geprüft: Wer den Befehl aufruft, kann eine
+  fremde Kennung angeben.
+- Testnachweise trägt ein Mensch ein. Der Kern prüft Commit und Ergebnis, aber nicht
+  die Quelle. Die Anbindung der GitHub-Tests folgt in Stufe 2.
+- Zeit-, Runden- und Kostengrenzen stehen im Index, werden aber erst mit dem ersten
+  Agenten durchgesetzt.
+- Freigegebene Befehle werden nicht auf ihren Inhalt untersucht.
+
 ## Tests
 
     python3 -m unittest discover -s tests
