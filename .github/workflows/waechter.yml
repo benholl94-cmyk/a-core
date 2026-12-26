@@ -1,0 +1,35 @@
+name: CI-Wächter
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 4 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  waechter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Selbsttest
+        run: python waechter/test_waechter.py
+      - name: Supervisor prüfen
+        run: |
+          code=0
+          python waechter/waechter.py --supervisor waechter/supervisor_agent.py | tee lauf.txt || true
+          code=${PIPESTATUS[0]}
+          { echo '```'; cat lauf.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$code" -eq 2 ]; then
+            echo "::warning::UNVOLLSTÄNDIG: Das Bug-Register wird hier nicht geprüft"
+            exit 0
+          fi
+          exit "$code"

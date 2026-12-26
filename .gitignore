@@ -1,3 +1,7 @@
 __pycache__/
 out/
 *.zip
+
+# Register nie einchecken: enthält private Einträge
+waechter/*.xlsx
+bericht.json
