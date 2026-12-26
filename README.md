@@ -126,6 +126,27 @@ Grenzen dieser Stufe:
   anderen Kopie, sieht der Kern dort neu angelegte Symlinks erst nach dem Commit.
 - Ob der Name aus `--repo` zum Ordner aus `--pfad` gehört, prüft der Kern nicht.
 
+## CI-Wächter
+
+Der Ordner `waechter` prüft den Supervisor-Agenten bei jeder Änderung und täglich um
+04:17 UTC. Der Wächter liest, prüft und berichtet; er gibt nichts frei.
+
+    python3 waechter/test_waechter.py
+    python3 waechter/waechter.py --supervisor waechter/supervisor_agent.py
+
+| Urteil | Ende-Code | Bedeutung |
+| --- | --- | --- |
+| BESTANDEN | 0 | Alles geprüft, kein Fehler |
+| FEHLER | 1 | Mindestens eine Prüfung ist fehlgeschlagen |
+| UNVOLLSTÄNDIG | 2 | Etwas wurde nicht geprüft |
+
+Das Bug-Register liegt bewusst nicht im Repository, weil es private Einträge enthält.
+Auf GitHub lautet das Urteil deshalb höchstens UNVOLLSTÄNDIG, mit einer Warnung am
+Lauf. Lokal kommt das Register mit `--register DATEI.xlsx` hinzu.
+
+Die Anthropic-API ist in den Prüfungen nachgebildet. Ein Lauf mit echtem Schlüssel,
+die Validierung und die Freigabe des Supervisors stehen aus.
+
 ## Tests
 
     python3 -m unittest discover -s tests
