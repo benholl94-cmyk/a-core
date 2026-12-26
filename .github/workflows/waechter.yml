@@ -25,8 +25,8 @@ jobs:
       - name: Supervisor prüfen
         run: |
           code=0
-          python waechter/waechter.py --supervisor waechter/supervisor_agent.py | tee lauf.txt || true
-          code=${PIPESTATUS[0]}
+          python waechter/waechter.py --supervisor waechter/supervisor_agent.py > lauf.txt || code=$?
+          cat lauf.txt
           { echo '```'; cat lauf.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           if [ "$code" -eq 2 ]; then
             echo "::warning::UNVOLLSTÄNDIG: Das Bug-Register wird hier nicht geprüft"

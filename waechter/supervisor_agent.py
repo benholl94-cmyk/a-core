@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-supervisor_agent.py  v2.3.1
+supervisor_agent.py  v2.3.2
 ============================
 #1 Global AI Agent Supervisor — Production-Ready
 Local workspace + Web access — stdlib only, zero external dependencies.
@@ -41,6 +41,11 @@ LAYER 4 — REST API :8788:
   All other endpoints need:  Authorization: Bearer <token>
   Token source: SUPERVISOR_TOKEN, otherwise generated once and stored
   owner-only in ~/.supervisor_agent/token (outside the workspace).
+
+CHANGES v2.3.2 vs v2.3.1:
+  F8  Anthropic calls, retries and pauses are bounded by the task deadline
+  F9  file_read loads at most the capped number of bytes
+  F10 Answers without readable JSON end as "partial", not "completed"
 
 CHANGES v2.3.1 vs v2.3.0:
   F7  The stop reason is always evaluated (BUG-069): cut-off answers end as
@@ -158,7 +163,7 @@ TASK_WORKERS       = _env_int("TASK_WORKERS", 4, 1, 64)
 TASK_TIMEOUT       = _env_int("TASK_TIMEOUT", 600, 1, 86400)
 AUDIT_RING_SIZE    = 500
 MAX_REQUEST_BYTES  = 1024 * 1024
-VERSION            = "2.3.1-production"
+VERSION            = "2.3.2-production"
 WORKSPACE_ROOT     = Path(_env_str("WORKSPACE_ROOT", "/mnt/data/supervisor_workspace")).expanduser().resolve()
 ALLOWED_ORIGINS    = frozenset({"http://127.0.0.1", "http://localhost"})
 MAX_HTTP_BYTES     = 512 * 1024
@@ -491,13 +496,15 @@ def _exec_file_read(
         limit = max(1, min(int(max_bytes or 100_000), 100_000))
         if not resolved.is_file():
             return {"true_access": False, "error": f"File not found: {resolved}"}
-        raw = resolved.read_bytes()
+        with resolved.open("rb") as handle:   # F9: never load more than the cap
+            raw = handle.read(limit + 1)
+        size = resolved.stat().st_size
         truncated = len(raw) > limit
         content = raw[:limit].decode(encoding, errors="replace")
         return {
             "true_access": True,
             "path": str(resolved),
-            "size_bytes": len(raw),
+            "size_bytes": size,
             "truncated": truncated,
             "content": content,
         }
@@ -876,8 +883,26 @@ _RETRY_MAX      = 3
 _RETRY_BASE_S   = 1.5   # seconds; doubles each attempt → 1.5 / 3.0 / 6.0
 
 
-def _call_anthropic(messages: list, max_tokens: int = 4096) -> dict:
-    """POST /v1/messages with tool_use enabled. Retries on 429/5xx."""
+class _DeadlineExceeded(Exception):
+    """F8: the task deadline passed while calling the API."""
+
+
+def _call_anthropic(messages: list, max_tokens: int = 4096,
+                    deadline: Optional[float] = None) -> dict:
+    """POST /v1/messages with tool_use enabled. Retries on 429/5xx.
+    F8: waits for the network and between retries end at the deadline."""
+
+    def remaining() -> float:
+        left = float("inf") if deadline is None else deadline - time.monotonic()
+        if left <= 0:
+            raise _DeadlineExceeded()
+        return left
+
+    def pause(seconds: float) -> None:
+        if seconds >= remaining():
+            raise _DeadlineExceeded()
+        time.sleep(seconds)
+
     if not ANTHROPIC_API_KEY:
         raise EnvironmentError(
             "ANTHROPIC_API_KEY not set. Run: export ANTHROPIC_API_KEY=sk-ant-..."
@@ -894,7 +919,7 @@ def _call_anthropic(messages: list, max_tokens: int = 4096) -> dict:
     last_err: Optional[Exception] = None
 
     for attempt in range(_RETRY_MAX):
-        conn = http.client.HTTPSConnection("api.anthropic.com", timeout=120)
+        conn = http.client.HTTPSConnection("api.anthropic.com", timeout=min(120.0, remaining()))
         try:
             conn.request(
                 "POST", "/v1/messages",
@@ -914,7 +939,7 @@ def _call_anthropic(messages: list, max_tokens: int = 4096) -> dict:
                 f"Anthropic connection error "
                 f"(attempt {attempt + 1}/{_RETRY_MAX}): {exc} — retry in {wait:.1f}s"
             )
-            time.sleep(wait)
+            pause(wait)
             continue
         finally:
             conn.close()
@@ -932,7 +957,7 @@ def _call_anthropic(messages: list, max_tokens: int = 4096) -> dict:
                 f"Anthropic {resp.status} "
                 f"(attempt {attempt + 1}/{_RETRY_MAX}) — retry in {wait:.1f}s"
             )
-            time.sleep(wait)
+            pause(wait)
             continue
 
         data = json.loads(raw.decode("utf-8"))
@@ -1007,8 +1032,9 @@ def _extract_json(text: str) -> dict:
                         pass
                     break   # move to next start position
 
+    # F10: without readable JSON the required result is missing
     return {
-        "status":  "completed",
+        "status":  "partial",
         "summary": text or "(empty response)",
         "data":    {},
     }
@@ -1039,8 +1065,12 @@ def run_agent(prompt: str, tid: str) -> dict:
 
     for round_n in range(MAX_AGENT_ROUNDS):
 
-        # ── NEW-01: Per-task timeout ───────────────────────────────────────
-        if time.monotonic() > deadline:
+        # ── NEW-01 / F8: Per-task timeout, also during the API call ───────
+        try:
+            if time.monotonic() > deadline:
+                raise _DeadlineExceeded()
+            resp = _call_anthropic(messages, deadline=deadline)
+        except _DeadlineExceeded:
             final = {
                 "status":               "partial",
                 "summary":              f"Task timed out after {TASK_TIMEOUT}s",
@@ -1055,9 +1085,6 @@ def run_agent(prompt: str, tid: str) -> dict:
             _audit("agent_timeout", {"tid": tid, "rounds": round_n})
             return final
 
-        # ── Call Claude ───────────────────────────────────────────────────
-        try:
-            resp = _call_anthropic(messages)
         except EnvironmentError as e:
             err = str(e)
             task_update(tid, status="failed", error=err, ended_iso=_iso())

@@ -110,7 +110,27 @@ for name,sr,c,soll in [("Teiltext bei max_tokens","max_tokens",[{"type":"text","
     sup._call_anthropic=lambda *a,_r={"stop_reason":sr,"content":c},**k:_r
     i=sup.task_create("x"); sup.run_agent("x",i); t=sup.task_get(i)
     ck("F7",name,t["status"]==soll and t["result"]["status"]==soll and not (T/"ws/halb.txt").exists(),t["status"])
+sup._call_anthropic=lambda *a,**k:{"stop_reason":"end_turn","content":[{"type":"text","text":"Kein JSON"}]}
+i=sup.task_create("x"); sup.run_agent("x",i); t=sup.task_get(i)
+ck("F10","Antwort ohne lesbares JSON",t["status"]=="partial" and t["result"]["summary"]=="Kein JSON",t["status"])
 sup._call_anthropic=orig
+# F8: API antwortet nie (lokaler Server nimmt an und schweigt)
+still=socket.socket(); still.bind(("127.0.0.1",0)); still.listen(8); sp_=still.getsockname()[1]
+class Stumm(http.client.HTTPConnection):
+    def __init__(s,host,timeout=None): super().__init__("127.0.0.1",sp_,timeout=timeout)
+o=http.client.HTTPSConnection; http.client.HTTPSConnection=Stumm; tt=sup.TASK_TIMEOUT; sup.TASK_TIMEOUT=2
+i=sup.task_create("x"); t0=time.monotonic(); sup.run_agent("x",i); d=time.monotonic()-t0; t=sup.task_get(i)
+ck("F8","stumme API endet zur Auftragsfrist",t["status"]=="partial" and d<4 and "timed out" in t["result"]["summary"],f"Frist 2 s, Ende nach {d:.1f} s, {t['status']}")
+class Voll(FC):
+    def getresponse(s):
+        x=FR({}); x.status=429; x.getheader=lambda *a:"60"; return x
+http.client.HTTPSConnection=Voll
+i=sup.task_create("x"); t0=time.monotonic(); sup.run_agent("x",i); d=time.monotonic()-t0; t=sup.task_get(i)
+ck("F8","Wartezeit 60 s überschreitet die Frist nicht",t["status"]=="partial" and d<4,f"Ende nach {d:.1f} s, {t['status']}")
+http.client.HTTPSConnection=o; sup.TASK_TIMEOUT=tt; still.close()
+import tracemalloc
+(T/"ws/gross.bin").write_bytes(b"a"*20_000_000); tracemalloc.start(); r=sup._exec_file_read("gross.bin",max_bytes=1000); hoch=tracemalloc.get_traced_memory()[1]; tracemalloc.stop()
+ck("F9","große Datei wird nur bis zur Grenze geladen",r["truncated"] and r["size_bytes"]==20_000_000 and len(r["content"])==1000 and hoch<1_000_000,f"20 MB Datei, höchstens {hoch//1000} KB im Speicher")
 bad=[r for r in res if r["ergebnis"]!="BESTANDEN"]
 json.dump({"datei":SRC.name,"sha256":hashlib.sha256(SRC.read_bytes()).hexdigest(),"zeit":datetime.datetime.now().astimezone().isoformat(timespec="seconds"),"python":platform.python_version(),"gesamt":len(res),"bestanden":len(res)-len(bad),"pruefungen":res},open(sys.argv[2] if len(sys.argv)>2 else "roh.json","w",encoding="utf-8"),ensure_ascii=False,indent=1)
 print(len(res)-len(bad),"/",len(res)); os._exit(bool(bad))
