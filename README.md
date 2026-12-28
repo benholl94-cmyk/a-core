@@ -105,11 +105,26 @@ Ausführung und verfällt mit einem neuen Commit oder Index.
 - **Rechte:** Was keine Regel erlaubt, wird abgelehnt. Senden, Löschen, Veröffentlichen,
   Geld und Verträge brauchen immer ein JA. Befehle brauchen es auch in der
   Testumgebung, bis `befehle_in_testumgebung_ohne_ja` eingeschaltet ist.
+- **Geschützte Ordner:** Der mitgelieferte Index sperrt Änderungen an `governance`,
+  `a_core`, `tests`, `waechter` und `.github` für alle Agenten. Lesen bleibt erlaubt.
 - **Kennwort:** Index, Stufen 3 bis 5, JA und das Aufheben eines Stopps verlangen es.
   Stoppen darf jeder.
 - **Protokoll:** `pruefen` erkennt geänderte und entfernte Zeilen und gibt einen Anker
   aus. Außerhalb des Datenordners aufbewahrt, deckt er mit `pruefen --anker` auch ein
   vollständig neu geschriebenes Protokoll auf.
+
+### Standards neu prüfen
+
+    python3 -m governance.standards --zweigschutz benholl94-cmyk/a-core
+
+`governance/standards.json` ordnet jedem Standard seine Tests zu. Der Befehl führt alle
+neu aus und vergleicht den Schutz des Hauptzweigs mit `governance/zweigschutz.json`.
+Frühere Ergebnisse zählen nicht. Fehlt ein Nachweis, heißt der Standard UNVOLLSTÄNDIG
+oder VERLETZT, nie BESTANDEN. GitHub wiederholt die Prüfung bei jeder Änderung am
+Hauptzweig und jeden Montag. Verlangt sind die Tests aller Python-Versionen und der
+CI-Wächter.
+Ausnahmen vom Zweigschutz zeigt GitHub nur Konten mit Schreibrecht: Der automatische Lauf
+meldet den Schutz deshalb höchstens als UNVOLLSTÄNDIG.
 
 Grenzen dieser Stufe:
 

@@ -1,6 +1,6 @@
 {
   "hauptzweige": ["main", "master"],
-  "geschuetzt": ["governance", "a_core", ".github"],
+  "geschuetzt": ["governance", "a_core", "tests", "waechter", ".github"],
   "befehle_in_testumgebung_ohne_ja": false,
   "agenten": {
     "coder-1": {
