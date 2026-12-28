@@ -88,13 +88,16 @@ class Neupruefung(unittest.TestCase):
             raise OSError("kein Netz")
         self.assertEqual(judge_protection("x/y", broken)[0], FAILED)
 
-    def test_required_checks_match_test_matrix(self):
+    def test_required_checks_match_workflows(self):
         workflow = (HERE.parent / ".github/workflows/tests.yml").read_text(encoding="utf-8")
         line = next(l for l in workflow.splitlines() if "python-version: [" in l)
         versions = json.loads(line.split(":", 1)[1])
+        # Der Name des Jobs ist der Name der Prüfung auf GitHub.
+        guard = (HERE.parent / ".github/workflows/waechter.yml").read_text(encoding="utf-8")
+        self.assertIn("\njobs:\n  waechter:\n", guard)
         checks = next(r for r in WANTED if r["type"] == "required_status_checks")["parameters"]
         self.assertEqual([c["context"] for c in checks["required_status_checks"]],
-                         [f"tests ({v})" for v in versions])
+                         [f"tests ({v})" for v in versions] + ["waechter"])
 
 
 if __name__ == "__main__":

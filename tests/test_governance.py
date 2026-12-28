@@ -14,6 +14,7 @@ from governance.__main__ import main
 from governance.core import Core, CoreError
 from governance.index import AgentIndexError, validate_index
 from governance.log import START, Log, LogError, canonical, digest
+from governance.rules import decide
 
 PHRASE = "nur-fuer-diesen-test"
 SHIPPED = Path(__file__).resolve().parent.parent / "governance/agenten.json"
@@ -165,6 +166,23 @@ class G2Agenten(Base):
 
 
 class G3Rechte(Base):
+    def test_shipped_index_protects_tests_and_guard(self):
+        """Ein Agent darf die Prüfungen nicht abschwächen, an denen er gemessen wird."""
+        shipped = json.loads(SHIPPED.read_text(encoding="utf-8"))
+        shipped["agenten"]["coder-1"]["status"] = "aktiv"
+        order = {"agent": "coder-1", "repo": "a-core", "zweig": "arbeit", "stufe": 1}
+
+        def ask(path, effect="aendert"):
+            action = {"wirkung": effect, "ziel": path, "zweig": "arbeit", "umgebung": "", "inhalt": ""}
+            return decide(shipped, "coder-1", order, action)
+        for path in ("tests", "tests/test_governance.py", "Tests/neu.py", "waechter/waechter.py",
+                     "waechter/supervisor_agent.py", "governance/core.py", "a_core/reader.py",
+                     ".github/workflows/tests.yml"):
+            with self.subTest(path):
+                self.assertEqual(ask(path), ("abgelehnt", "Pfad ist geschützt"))
+        self.assertEqual(ask("tests/test_governance.py", "liest")[0], "erlaubt")
+        self.assertEqual(ask("demo.py")[0], "erlaubt")
+
     def test_allows_change_on_work_branch(self):
         name = self.order()
         self.assertEqual(self.verdict(name, "aendert", "src/a.py", "arbeit"), "erlaubt")
